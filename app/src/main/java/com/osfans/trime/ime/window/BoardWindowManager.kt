@@ -112,9 +112,13 @@ class BoardWindowManager(override val di: DI) : DIAware {
         broadcaster.onWindowAttached(window)
     }
 
-    /** Restyles the window currently on screen after a scheme switch. */
+    /** Restyles the current window and resident views that can be reused later. */
     fun refreshColors() {
-        currentWindow?.refreshColors()
+        val active = currentWindow
+        cachedResidentWindows.values.forEach { (window, cachedView) ->
+            if (cachedView != null && window !== active) window.refreshColors()
+        }
+        active?.refreshColors()
     }
 
     val view: FrameLayout by lazy { context.frameLayout(R.id.input_window) }

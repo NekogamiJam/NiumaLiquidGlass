@@ -104,8 +104,9 @@ class PeriodBindingContractTest(unittest.TestCase):
         staged = SHARED / 'niuma_glass.schema.yaml'
         self.assertTrue(source.is_file() and staged.is_file())
         self.assertEqual(sha256(source), sha256(staged), 'staged schema differs from custom-data')
-        # The lead-decided first-variant bytes (no period binding at all), as
-        # shipped in the first APK build.
+        # The lead-decided bytes (no period binding at all), re-pinned to the
+        # CodeHints 0.1.0 variant shipped in 02-deliverables; re-pin whenever
+        # custom-data/niuma_glass.schema.yaml changes legitimately.
         self.assertEqual(sha256(staged), PINNED_SCHEMA_SHA256,
                          'staged schema is not the pinned first-variant bytes; '
                          'run python stage-custom-data.py after the custom-data restore')

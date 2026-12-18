@@ -2,6 +2,7 @@
 package com.osfans.trime.data.theme
 
 import com.osfans.trime.data.theme.model.KeyActionToken
+import com.osfans.trime.ime.keyboard.NiumaSideColumnPolicy
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.collections.shouldContainAll
@@ -42,10 +43,70 @@ class NiumaThemeTest : FunSpec({
             symbol.swipeUp shouldBe KeyActionToken.Plain(upper)
             symbol.longClick shouldBe symbol.swipeUp
         }
-        val numberReturn = key("number", "Keyboard_default")
-        numberReturn.swipeUp shouldBe KeyActionToken.Plain("Keyboard_symbols")
-        numberReturn.longClick shouldBe numberReturn.swipeUp
         key("default", "Shift_L").labelSymbol shouldBe "vec@capslock"
+    }
+    test("numeric footer reserves a genuine fourth row, aligned left and centered across the full keyboard") {
+        val theme = load()
+        val number = theme.presetKeyboards.getValue("number")
+        val strip = requireNotNull(number.sideColumn)
+        strip.aboveBottomRow shouldBe true
+        number.lastKeySpansPreviousRow shouldBe true
+        number.rightColumnRows shouldBe listOf(1, 2)
+        number.alignBottomRowToColumns shouldBe true
+        strip.visible shouldBe 4
+        strip.keys.map { (it.click as KeyActionToken.Plain).token } shouldBe
+            listOf("+", "-", "*", "/", "×", "÷", "=", "%", "#", "@", ":")
+        val starts = NiumaSideColumnPolicy.rowStarts(number.rowLengths, number.keys.size).toList()
+        starts shouldBe listOf(0, 4, 8, 11)
+        val bottom = number.keys.drop(starts.last())
+        bottom.map { (it.click as KeyActionToken.Plain).token } shouldBe listOf(
+            "Keyboard_default", "niuma_number_symbols", "KP_0", ".", "Return",
+        )
+        number.asciiMode shouldBe 1
+        number.resetAsciiMode shouldBe true
+        theme.presetKeys.getValue("niuma_number_symbols").apply {
+            label shouldBe "vec@symbol"
+            label shouldBe theme.presetKeys.getValue("Keyboard_symbols").label
+            send shouldBe "Eisu_toggle"
+            select shouldBe "symbols"
+        }
+        theme.presetKeys.getValue("Keyboard_default").select shouldBe ".default"
+        bottom[2].longClick shouldBe null
+        number.keys.none { it.swipeUp != null } shouldBe true
+        for (width in listOf(320, 393, 720, 1080, 1440)) {
+            val stripWidth = (width * strip.width / 100).toInt()
+            val left = NiumaSideColumnPolicy.rowLeft(3, starts.size, stripWidth, strip.aboveBottomRow)
+            left shouldBe 0
+            NiumaSideColumnPolicy.rowLeft(2, starts.size, stripWidth, strip.aboveBottomRow) shouldBe stripWidth
+            val span = requireNotNull(NiumaSideColumnPolicy.bottomSpan(
+                listOf(48, 49, 50, 51), width, stripWidth,
+                bottom.dropLast(1).sumOf { it.width.toDouble() }.toFloat(),
+                bottom.sumOf { it.width.toDouble() }.toFloat(),
+                symmetric = number.alignBottomRowToColumns,
+            ))
+            span.firstRow shouldBe 2
+            span.left shouldBe width - stripWidth
+            span.top shouldBe 97
+            span.height shouldBe 101
+            val digitRows = (0..2).map { row ->
+                val weights = number.keys.subList(starts[row], starts[row + 1]).map { it.width }
+                val utility = (row + 1) in number.rightColumnRows
+                val rowEdges = NiumaSideColumnPolicy.alignedRowEdges(weights, stripWidth, span.left, width, utility)
+                rowEdges.size shouldBe (if (utility) 4 else 3)
+                if (utility) rowEdges.last() shouldBe width
+                rowEdges[2] shouldBe span.left
+                rowEdges.take(3)
+            }
+            // All three digit columns and the function column share exact pixel edges.
+            digitRows[0] shouldBe digitRows[1]
+            digitRows[0] shouldBe digitRows[2]
+            val footer = NiumaSideColumnPolicy.footerEdges(stripWidth, digitRows[2], width)
+            footer.size shouldBe bottom.size
+            footer.first() shouldBe stripWidth // 返回 matches the symbol strip.
+            footer.drop(1).dropLast(1) shouldBe digitRows[0] // 符号 / 0 / . match the digit columns.
+            footer.last() shouldBe width
+            (kotlin.math.abs(footer[1] + footer[2] - width) <= 1) shouldBe true
+        }
     }
     test("QWERTY rows retain all 26 letters and widths sum to four complete rows") {
         val keyboard = load().presetKeyboards.getValue("default")

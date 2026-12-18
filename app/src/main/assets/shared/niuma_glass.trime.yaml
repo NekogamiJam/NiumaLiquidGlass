@@ -116,6 +116,7 @@ preset_keys:
   Menu: {label: 'vec@schema'}
   space: {label: 'vec@space', repeatable: false}
   Keyboard_symbols: {label: 'vec@symbol'}
+  niuma_number_symbols: {label: 'vec@symbol', send: Eisu_toggle, select: symbols}
   Return1: {label: enter_labels}
   niuma_edit: {label: 编辑, send: Eisu_toggle, select: niuma_edit}
   niuma_phrases: {label: 短语, send: FUNCTION, command: clipboard_window, option: '1'}
@@ -141,15 +142,17 @@ tool_bar:
     - action: liquid_keyboard_emoji
       size: [40, 38]
       foreground: {style: 'vec@emoji', font_size: 20}
-    - action: clipboard_window
-      size: [42, 38]
-      foreground: {style: 'vec@clipboard', font_size: 20}
     - action: niuma_edit
       size: [42, 38]
       foreground: {style: 'vec@edit', font_size: 20}
     - action: niuma_phrases
       size: [42, 38]
       foreground: {style: 'vec@phrase', font_size: 20}
+    # ROW_REVERSE bar: the last declared button renders leftmost, so the clipboard
+    # sits immediately left of the favorites (短语) entry.
+    - action: clipboard_window
+      size: [42, 38]
+      foreground: {style: 'vec@clipboard', font_size: 20}
 
 preset_keyboards:
   # Runtime smart matching prefers schema id, then qwerty; both must resolve
@@ -191,32 +194,50 @@ preset_keyboards:
     author: "osfans <waxaca@163.com>"
     width: 20
     height: 44
+    # The digit pad always commits ASCII punctuation (the old flat layout inherited
+    # the Chinese ascii mode and intermittently turned `.` into `。`); leaving the
+    # pad restores the previous ascii mode from the cached keyboard state.
+    ascii_mode: 1
+    reset_ascii_mode: true
+    # Three digit rows beside the strip, then a full-width footer.
+    row_lengths: [4, 4, 3, 5]
+    last_key_spans_previous_row: true
+    right_column_rows: [1, 2]
+    align_bottom_row_to_columns: true
+    side_column:
+      width: 16
+      visible: 4
+      above_bottom_row: true
+      keys:
+        - {click: '+'}
+        - {click: '-'}
+        - {click: '*'}
+        - {click: '/'}
+        - {click: '×'}
+        - {click: '÷'}
+        - {click: '='}
+        - {click: '%'}
+        - {click: '#'}
+        - {click: '@'}
+        - {click: ':'}
+    # Full-width bottom row with the rightmost Return extending into the row above.
     keys:
-    - {click: '+'}
-    - {click: 'KP_1'}
-    - {click: 'KP_2'}
-    - {click: 'KP_3'}
-    - {click: '#'}
-    - {click: '-'}
-    - {click: 'KP_4'}
-    - {click: 'KP_5'}
-    - {click: 'KP_6'}
-    - {click: '%'}
-    - {click: '*'}
-    - {click: 'KP_7'}
-    - {click: 'KP_8'}
-    - {click: 'KP_9'}
-    - {click: ':'}
-    - {click: '/'}
-    - {click: '±'}
-    - {click: 'KP_0'}
-    - {click: '.'}
-    - {click: ','}
-    - {click: '='}
-    - {click: Keyboard_default, long_click: Keyboard_symbols, swipe_up: Keyboard_symbols}
-    - {click: space}
-    - {click: BackSpace}
-    - {click: Return}
+      - {click: 'KP_1', width: 22}
+      - {click: 'KP_2', width: 22}
+      - {click: 'KP_3', width: 22}
+      - {click: BackSpace, width: 18}
+      - {click: 'KP_4', width: 22}
+      - {click: 'KP_5', width: 22}
+      - {click: 'KP_6', width: 22}
+      - {click: space, width: 18}
+      - {click: 'KP_7', width: 22}
+      - {click: 'KP_8', width: 22}
+      - {click: 'KP_9', width: 22}
+      - {click: Keyboard_default, width: 16}
+      - {click: niuma_number_symbols, width: 24}
+      - {click: 'KP_0', width: 20}
+      - {click: '.', width: 20}
+      - {click: Return, width: 20}
   symbols:
     name: 符号
     author: "天真可愛的滿滿"

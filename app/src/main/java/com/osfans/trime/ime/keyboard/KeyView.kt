@@ -15,6 +15,7 @@ import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.view.KeyEvent
+import android.view.View
 import androidx.core.graphics.drawable.DrawableCompat
 import com.mikepenz.iconics.IconicsDrawable
 import com.mikepenz.iconics.utils.sizeDp
@@ -329,6 +330,7 @@ class KeyView(
         // Background render node first, sharp parent glyphs last. No blur on this whole View.
         super.dispatchDraw(canvas)
         if (glassSurface == null) drawBackground(canvas, key)
+        if (sideColumnPlain) drawPlainPressed(canvas, key)
 
         val configuredLabel = key.getLabel()
         val label = when {
@@ -352,7 +354,36 @@ class KeyView(
         }
     }
 
+    /**
+     * Side-column plain style (0.1.2): the common-symbol strip renders as a bare
+     * list on one panel instead of individual keycaps; only a subtle pressed tint
+     * remains as touch feedback.
+     */
+    var sideColumnPlain = false
+        set(value) {
+            field = value
+            if (value) glassSurface?.visibility = View.GONE
+            invalidate()
+        }
+
+    private fun drawPlainPressed(canvas: Canvas, k: Key) {
+        if (!keyPressed) return
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = (k.getTextColor() and 0xFF000000.toInt()) or 0x14000000
+        }
+        canvas.drawRoundRect(
+            paddingLeft.toFloat(),
+            paddingTop.toFloat(),
+            (width - paddingRight).toFloat(),
+            (height - paddingBottom).toFloat(),
+            dp(6f),
+            dp(6f),
+            paint,
+        )
+    }
+
     private fun drawBackground(canvas: Canvas, k: Key) {
+        if (sideColumnPlain) return
         val bg = k.getBackgroundDrawable() ?: return
 
         if (bg is GradientDrawable) {

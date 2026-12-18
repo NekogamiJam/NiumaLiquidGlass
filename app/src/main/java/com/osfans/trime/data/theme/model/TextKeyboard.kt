@@ -39,11 +39,31 @@ data class TextKeyboard(
     val keyPressOffsetY: Float = 0f,
     val importPreset: String = "",
     val keys: List<TextKey> = emptyList(),
+    val rowLengths: List<Int> = emptyList(),
+    val lastKeySpansPreviousRow: Boolean = false,
+    // One-based rows whose last key aligns with the bottom spanning key.
+    val rightColumnRows: List<Int> = emptyList(),
+    val alignBottomRowToColumns: Boolean = false,
+    val sideColumn: SideColumn? = null,
 ) {
     enum class LabelTransform {
         NONE,
         UPPERCASE,
     }
+
+    /**
+     * Optional vertically scrollable strip rendered left of the keyboard rows,
+     * e.g. a symbol column beside a numeric pad. It is decoded from the
+     * `side_column` key via [ThemeYaml][com.osfans.trime.data.theme.ThemeYaml]'s
+     * snake_case naming strategy.
+     */
+    @Serializable
+    data class SideColumn(
+        val width: Float = 0f,
+        val visible: Int = 4,
+        val aboveBottomRow: Boolean = false,
+        val keys: List<TextKey> = emptyList(),
+    )
 
     @Serializable
     data class TextKey(

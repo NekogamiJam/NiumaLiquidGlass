@@ -1,6 +1,13 @@
 from pathlib import Path
 import hashlib,zipfile,unittest
 R=Path(__file__).resolve().parents[1];B=R/'out/RimeLiquidGlass-SenseVoice-source-kit-20261114.zip'
+def without_numeric_layout(data):
+ # NiumaThemeTest owns numeric layout; still compare the rest of the old theme.
+ lines=data.splitlines(keepends=True)
+ start=next(i for i,line in enumerate(lines) if line.startswith(b'  number:'))
+ end=next(i for i,line in enumerate(lines) if i>start and line.startswith(b'  symbols:'))
+ return b''.join(line for line in lines[:start]+lines[end:] if not line.startswith(b'  niuma_number_symbols:'))
+
 class Contracts(unittest.TestCase):
  def test_chinese_engine_voice_keycaps_unchanged(self):
   if not B.is_file():
@@ -10,10 +17,14 @@ class Contracts(unittest.TestCase):
    self.assertGreater(len(names),30)
    for n in names:
     p=R/n
-    if p.is_file():self.assertEqual(z.read(n),p.read_bytes(),n)
+    if p.is_file():
+     baseline,current=z.read(n),p.read_bytes()
+     if n=='custom-data/niuma_glass.trime.yaml':
+      baseline,current=without_numeric_layout(baseline),without_numeric_layout(current)
+     self.assertEqual(baseline,current,n)
  def test_suffix_only_guarded_submission(self):
   s=(R/'app/src/main/java/com/osfans/trime/ime/core/TrimeInputMethodService.kt').read_text('utf-8');f=s.split('private fun commitNiumaEnglish(')[1].split('private var niumaAssociation')[0]
-  self.assertEqual(f.count('readNiumaCursorWindow('),2);self.assertNotIn('deleteSurroundingText',f);self.assertIn('getRawInput().isNotEmpty()',f);self.assertIn('epoch == niumaInputEpoch.get()',f);self.assertIn('word.substring(prefix.length)',f)
+  self.assertEqual(f.count('readNiumaCursorWindow(connection'),2);self.assertNotIn('deleteSurroundingText',f);self.assertIn('getRawInput().isNotEmpty()',f);self.assertIn('epoch == niumaInputEpoch.get()',f);self.assertIn('word.substring(prefix.length)',f)
  def test_model_digest_and_worker_privacy(self):
   s=(R/'app/src/main/java/com/osfans/trime/ime/english/EnglishSuggestionController.kt').read_text('utf-8')
   for n in ['takeLast(512)','Executors.newSingleThreadExecutor()','next.generation == generation','scheduled.compareAndSet(false, true)']:self.assertIn(n,s)
@@ -28,5 +39,5 @@ class Contracts(unittest.TestCase):
   for v in ['!it.modifiers.ctrl','!it.modifiers.alt','!it.modifiers.meta','!it.modifiers.release','niumaEnglishIsSafe()','commitText(Character.toString(it.value.value))','return@msg']:self.assertIn(v,f)
   self.assertNotIn('sendDownUpKeyEvent',f)
  def test_version(self):
-  s=(R/'app/build.gradle.kts').read_text('utf-8');self.assertIn('versionName = "0.1.0"',s);self.assertIn('versionCode = 2',s)
+  s=(R/'app/build.gradle.kts').read_text('utf-8');self.assertIn('versionName = "0.1.8"',s);self.assertIn('versionCode = 10',s)
 if __name__=='__main__':unittest.main()

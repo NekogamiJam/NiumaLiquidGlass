@@ -54,9 +54,10 @@ if not DLL_DIR.is_dir():
 STAGED_ASSETS = PROJECT / 'app/src/main/assets/shared'
 CUSTOM_DATA = PROJECT / 'custom-data'
 SCHEMA_ID = b'niuma_glass'
-# Pinned first-variant schema bytes: the explicit key_binder list WITHOUT the
-# period item (APK-build-staged bytes, hash recorded in ztap-period-20261118-193237.json).
-PINNED_SCHEMA_SHA256 = 'c3ec9c962f8677e7decba5805791fac8f027dcf42b7e56759caf4e44858c2105'
+# Pinned schema bytes: the explicit key_binder list WITHOUT the period item,
+# re-pinned to the CodeHints 0.1.0 variant (hash recorded in the latest
+# ztap-period-*.json report); re-pin whenever custom-data schema changes.
+PINNED_SCHEMA_SHA256 = 'd4027dc67bd4f9b47947c726ee63f1a65cd31cca550d426cd52df78f37893745'
 STANDALONE = '--standalone' in sys.argv
 
 
@@ -144,7 +145,11 @@ CASES = [
     dict(name='ascii-punct-period', sequence='.', options={'ascii_punct': 1}, expected='.', preedit=''),
     dict(name='ascii-decimal', sequence='3.', options={'ascii_mode': 1}, expected='3.', preedit=''),
     # --- preserved four/five-code behaviors ---
-    dict(name='fh-five-code', sequence='zjian ', options={}, expected='－', preedit=''),
+    # CodeHints rollover semantics (accepted 2026-11-18): the fifth letter rolls
+    # over the exact four-letter table commit (top = ＋) and the trailing space
+    # commits the top of the leftover code (以). `－` is entered by selecting the
+    # n-hint candidate early, which the code-hints contracts cover separately.
+    dict(name='fh-five-code', sequence='zjian ', options={}, expected='＋以', preedit=''),
     dict(name='fourcode-rollover', sequence='aaaaa ', options={}, expected='恭恭敬敬工', preedit=''),
     dict(name='sentence-after-unique4', sequence='khlg.', options={}, expected='中国。', preedit=''),
 ]

@@ -1094,6 +1094,55 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         return false
     }
 
+    /** True when a non-virtual full-size (alpha) keyboard is connected. */
+    fun isExternalHardwareKeyboardConnected(): Boolean {
+        // The trimmed android.jar used by this build lacks android.view.InputManager
+        // and android.view.Keyboard; android.hardware.input.InputManager exposes
+        // inputDeviceIds()/getInputDevice(int) and the keyboardType constants live
+        // on android.view.InputDevice.
+        val manager = getSystemService(android.hardware.input.InputManager::class.java) ?: return false
+        return manager.inputDeviceIds.any { id ->
+            val device = manager.getInputDevice(id) ?: return@any false
+            !device.isVirtual &&
+                device.keyboardType == android.view.InputDevice.KEYBOARD_TYPE_ALPHABETIC
+        }
+    }
+
+    private var niumaHardwareSelectKeyCode = 0
+
+    private fun niumaHardwareSelectIndex(keyCode: Int): Int? = when (keyCode) {
+        KeyEvent.KEYCODE_SEMICOLON -> 1
+        KeyEvent.KEYCODE_Z -> 2
+        else -> null
+    }
+
+    /**
+     * Niuma hardware candidate selection: an unmodified physical `;` picks the second
+     * candidate on the current page (index 1) and `z` the third (index 2), only while
+     * niuma_glass is active and a hardware keyboard is connected. The key is consumed;
+     * when Rime has no candidate at that index the same key is re-issued as normal
+     * input so nothing is lost.
+     */
+    private fun niumaHardwareSelectDown(event: KeyEvent): Boolean {
+        val index = niumaHardwareSelectIndex(event.keyCode) ?: return false
+        if (event.repeatCount > 0) {
+            return niumaHardwareSelectKeyCode != 0
+        }
+        if (event.metaState != 0) return false
+        if (rime.run { schemaCached.schemaId } != "niuma_glass") return false
+        if (!isExternalHardwareKeyboardConnected()) return false
+        niumaHardwareSelectKeyCode = event.keyCode
+        postRimeJob {
+            if (!selectCandidate(index, global = false)) {
+                val keyVal = KeyValue.fromKeyEvent(event)
+                if (keyVal.value != RimeKeyMapping.RimeKey_VoidSymbol) {
+                    processKey(keyVal, KeyModifiers.fromKeyEvent(event), isVirtual = false)
+                }
+            }
+        }
+        return true
+    }
+
     override fun onKeyDown(
         keyCode: Int,
         event: KeyEvent,
@@ -1104,13 +1153,22 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
             decorLocationUpdated = false
             forceShowSelf()
         }
-        return forwardKeyEvent(event) || super.onKeyDown(keyCode, event)
+        inputView?.syncFoldControl()
+        return niumaHardwareSelectDown(event) ||
+            forwardKeyEvent(event) ||
+            super.onKeyDown(keyCode, event)
     }
 
     override fun onKeyUp(
         keyCode: Int,
         event: KeyEvent,
-    ): Boolean = forwardKeyEvent(event) || super.onKeyUp(keyCode, event)
+    ): Boolean {
+        if (niumaHardwareSelectIndex(keyCode) != null && niumaHardwareSelectKeyCode == keyCode) {
+            niumaHardwareSelectKeyCode = 0
+            return true
+        }
+        return forwardKeyEvent(event) || super.onKeyUp(keyCode, event)
+    }
 
     // Added in API level 14, deprecated in 29
     // it's needed because editors still use it even on API 36
@@ -1119,6 +1177,7 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
         super.onViewClicked(focusChanged)
         onNiumaInputAction(resetContext = true)
         inputDeviceManager.evaluateOnViewClicked(this)
+        inputView?.syncFoldControl()
     }
 
     @RequiresApi(34)

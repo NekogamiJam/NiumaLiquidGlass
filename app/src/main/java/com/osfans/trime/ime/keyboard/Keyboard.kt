@@ -78,6 +78,24 @@ class Keyboard(
     /** List of keys in this keyboard  */
     private val mKeys = mutableListOf<Key>()
     val appearanceStateKeys = mutableListOf<Key>()
+
+    /**
+     * Keys of the optional left side column ([TextKeyboard.SideColumn]); they are
+     * laid out as a fixed strip and never take part in the main row-wrapping pass.
+     */
+    var sideColumnHeightPx: Int = 0
+        private set
+
+    val sideColumnKeys = mutableListOf<Key>()
+
+    /** Pixel width of the side column strip; 0 when the keyboard has none. */
+    var sideColumnWidthPx = 0
+        private set
+
+    /** Visible side column items after clamping; 0 when the keyboard has none. */
+    var sideColumnVisible = 0
+        private set
+
     var modifier = 0
         private set
 
@@ -127,11 +145,24 @@ class Keyboard(
 
             val maxColumns = if (selfConfig.columns == -1) Int.MAX_VALUE else selfConfig.columns
 
-            val isSplit = context.isLandscapeMode() && landscapePercent > 0
+            val rowStarts = NiumaSideColumnPolicy.rowStarts(selfConfig.rowLengths, keys.size)
+            val explicitRows = rowStarts.isNotEmpty()
+            val isSplit = !explicitRows && context.isLandscapeMode() && landscapePercent > 0
             val splitRatio = if (isSplit) landscapePercent / 100f else 0f
 
             val oneWeightWidthPx =
                 allowedWidth.toFloat() / (MAX_TOTAL_WEIGHT * (1 + splitRatio))
+
+            // The side column is a fixed left strip; its keys never join row wrapping.
+            val sideColumnConfig = selfConfig.sideColumn?.takeIf { it.keys.isNotEmpty() }
+            if (sideColumnConfig != null) {
+                sideColumnWidthPx = (sideColumnConfig.width * allowedWidth / MAX_TOTAL_WEIGHT).toInt()
+            }
+
+            val fullWidthBottom = explicitRows && rowStarts.size > 1 && sideColumnConfig?.aboveBottomRow == true
+            fun rowLeft(row: Int) = NiumaSideColumnPolicy.rowLeft(
+                row, rowStarts.size, sideColumnWidthPx, fullWidthBottom,
+            )
 
             // total width weight for each row.
             val rowWidthTotalWeight = mutableListOf<Float>()
@@ -145,7 +176,7 @@ class Keyboard(
             var totalKeyWidth = 0f
 
             // determine row count, row heights, total row weights; does not create Key objects
-            for (key in keys) {
+            for ((index, key) in keys.withIndex()) {
 
                 // determine the width weight of this key
                 val keyWidthWeight =
@@ -154,7 +185,7 @@ class Keyboard(
                 val widthPx = (keyWidthWeight * allowedWidth / MAX_TOTAL_WEIGHT).toInt()
 
                 // wrap to next row if column or width limit is reached
-                if (column >= maxColumns || x + widthPx > allowedWidth) {
+                if (if (explicitRows) index > 0 && index in rowStarts else column >= maxColumns || x + widthPx > allowedWidth) {
                     rowWidthTotalWeight.add(totalKeyWidth)
                     rowRawHeight.add(rowHeight)
                     x = 0
@@ -197,6 +228,41 @@ class Keyboard(
             }
 
             rowHeightScaled[rows - 1] = remainHeight
+            val alignFooter = fullWidthBottom && selfConfig.alignBottomRowToColumns &&
+                selfConfig.rowLengths.last() - 2 == selfConfig.rowLengths[selfConfig.rowLengths.lastIndex - 1]
+            // Opt-in only: a full-width bottom row can share its rightmost key with the row above.
+            val bottomSpan = if (fullWidthBottom && selfConfig.lastKeySpansPreviousRow) {
+                val lastKey = keys.last()
+                val lastWidth = lastKey.width.takeUnless { it == 0f } ?: keyboardKeyWidth
+                val total = rowWidthTotalWeight.last()
+                if (lastKey.click.orAbsent != null) NiumaSideColumnPolicy.bottomSpan(
+                    rowHeightScaled, allowedWidth, sideColumnWidthPx, total - lastWidth, total,
+                    symmetric = alignFooter,
+                ) else null
+            } else null
+
+            // Compute common pixel edges once; independently rounded row weights can drift by a pixel.
+            val alignedEdges = bottomSpan?.let { span ->
+                val starts = rowStarts.toList() + keys.size
+                IntArray(keys.size) { -1 }.also { edges ->
+                    for (r in 0..span.firstRow) {
+                        val hasUtility = r < span.firstRow && (r + 1) in selfConfig.rightColumnRows
+                        if (!hasUtility && r != span.firstRow) continue
+                        val start = starts[r]
+                        val end = starts[r + 1]
+                        if (hasUtility && keys[end - 1].click.orAbsent == null) continue
+                        val weights = keys.subList(start, end).map {
+                            if (it.width == 0f && it.click.orAbsent != null) keyboardKeyWidth else it.width
+                        }
+                        val rowEdges = NiumaSideColumnPolicy.alignedRowEdges(weights, rowLeft(r), span.left, allowedWidth, hasUtility)
+                        rowEdges.forEachIndexed { i, edge -> edges[start + i] = edge }
+                        if (alignFooter && r == span.firstRow && rowEdges.isNotEmpty()) {
+                            NiumaSideColumnPolicy.footerEdges(sideColumnWidthPx, rowEdges, allowedWidth)
+                                .forEachIndexed { i, edge -> edges[end + i] = edge }
+                        }
+                    }
+                }
+            }
 
             var xPos = 0
             var yPos = 0
@@ -215,7 +281,7 @@ class Keyboard(
             val spacers = mutableListOf<Triple<Int, Int, Int>>()
 
             // create Key objects, assign position, size, offsets
-            for (textKey in keys) {
+            for ((index, textKey) in keys.withIndex()) {
 
                 val keyWidthWeight =
                     if (textKey.width == 0f && textKey.click.orAbsent != null) keyboardKeyWidth else textKey.width
@@ -223,7 +289,7 @@ class Keyboard(
                 var widthPx = (keyWidthWeight * oneWeightWidthPx).toInt()
 
                 // wrap to next row if limits are exceeded
-                if (column >= maxColumns || xPos + widthPx > allowedWidth) {
+                if (if (explicitRows) index > 0 && index in rowStarts else column >= maxColumns || xPos + widthPx > allowedWidth) {
                     xPos = 0
                     yPos += currentRowHeight
                     row++
@@ -236,6 +302,12 @@ class Keyboard(
                 rowWeightAccumulo += keyWidthWeight
 
                 val totalWeight = rowWidthTotalWeight[row]
+                val left = rowLeft(row)
+                if (explicitRows) {
+                    val alignedEdge = alignedEdges?.get(index)?.takeIf { it >= 0 }
+                    widthPx = if (alignedEdge != null) alignedEdge - left - xPos else
+                        NiumaSideColumnPolicy.keyEdge(allowedWidth - left, rowWeightAccumulo, totalWeight) - xPos
+                }
 
                 // if split keyboard layout is enabled, insert split gap at row middle when cumulative width > 50%
                 if (isSplit && !splitInserted && rowWeightAccumulo > totalWeight * 0.5f) {
@@ -268,31 +340,36 @@ class Keyboard(
                 key.keyPressOffsetX = resolveOffset(textKey.keyPressOffsetX, selfConfig.keyPressOffsetX, theme.style.keyPressOffsetX)
                 key.keyPressOffsetY = resolveOffset(textKey.keyPressOffsetY, selfConfig.keyPressOffsetY, theme.style.keyPressOffsetY)
 
-                key.x = xPos
-                key.y = yPos
+                val span = bottomSpan?.takeIf { index == keys.lastIndex }
+                key.x = span?.left ?: (xPos + left)
+                key.y = span?.top ?: yPos
 
                 // correct minor rounding errors on the right edge
                 val rightGap = abs(allowedWidth - xPos - widthPx)
-                key.width = if (rightGap <= allowedWidth / 100) allowedWidth - xPos else widthPx
+                key.width = when {
+                    span != null -> allowedWidth - span.left
+                    !explicitRows && rightGap <= allowedWidth / 100 -> allowedWidth - xPos
+                    else -> widthPx
+                }
 
-                key.height = currentRowHeight
+                key.height = span?.height ?: currentRowHeight
                 key.row = row
                 key.column = column
 
                 column++
-                xPos += key.width
+                xPos = key.x + key.width - left
 
                 mKeys.add(key)
 
-                if (xPos > minWidth) {
-                    minWidth = xPos
-                }
+                minWidth = maxOf(minWidth, xPos + left)
             }
 
             // Expand keypress area to edge by distributing spacer widths to neighbors
             if (expandKeypressArea && spacers.isNotEmpty()) {
                 for ((spacerX, spacerWidth, spacerRow) in spacers) {
-                    val (leftKeys, rightKeys) = mKeys.filter { it.row == spacerRow }.partition { it.x + it.width <= spacerX }
+                    // Spacer x is recorded unshifted, while main keys carry the side column offset.
+                    val shiftedSpacerX = spacerX + rowLeft(spacerRow)
+                    val (leftKeys, rightKeys) = mKeys.filter { it.row == spacerRow }.partition { it.x + it.width <= shiftedSpacerX }
                     val leftKey = leftKeys.maxByOrNull { it.x }
                     val rightKey = rightKeys.minByOrNull { it.x }
                     when {
@@ -317,6 +394,25 @@ class Keyboard(
                 if (key.column == 0) key.edgeFlags = key.edgeFlags or EDGE_LEFT
                 if (key.row == 0) key.edgeFlags = key.edgeFlags or EDGE_TOP
                 if (key.row == row) key.edgeFlags = key.edgeFlags or EDGE_BOTTOM
+            }
+
+            // Side column keys stack vertically in the left strip, outside the rows above.
+            if (sideColumnConfig != null) {
+                sideColumnVisible = NiumaSideColumnPolicy.visibleCount(sideColumnConfig.visible, sideColumnConfig.keys.size)
+                sideColumnHeightPx = if (fullWidthBottom) yPos else height
+                val itemHeight = NiumaSideColumnPolicy.itemHeight(sideColumnHeightPx, sideColumnVisible)
+                var sideY = 0
+                for (textKey in sideColumnConfig.keys) {
+                    val key = Key(this, theme, textKey)
+                    key.x = 0
+                    key.y = sideY
+                    key.width = sideColumnWidthPx
+                    key.height = itemHeight
+                    key.row = sideColumnKeys.size
+                    key.column = 0
+                    sideColumnKeys.add(key)
+                    sideY += itemHeight
+                }
             }
         }
     }

@@ -3,6 +3,13 @@ from pathlib import Path
 import unittest,zipfile,hashlib,json,importlib.util
 R=Path(__file__).resolve().parent.parent
 BASE=R/'out/RimeLiquidGlass-about-source-kit-20261113.zip'
+def without_numeric_layout(data):
+ # NiumaThemeTest owns numeric layout; still compare the rest of the old theme.
+ lines=data.splitlines(keepends=True)
+ start=next(i for i,line in enumerate(lines) if line.startswith(b'  number:'))
+ end=next(i for i,line in enumerate(lines) if i>start and line.startswith(b'  symbols:'))
+ return b''.join(line for line in lines[:start]+lines[end:] if not line.startswith(b'  niuma_number_symbols:'))
+
 class Contracts(unittest.TestCase):
  def test_keycaps_engine_gestures_tables_and_clipboard_unchanged(self):
   paths=['custom-src/GlassKeySurface.kt','custom-src/LiquidGlassStyle.kt','custom-src/NativeGlassRenderer.kt','custom-data/niuma_glass.schema.yaml','custom-data/niuma_glass.trime.yaml','custom-data/lua/niuma_fourcode.lua']
@@ -12,7 +19,11 @@ class Contracts(unittest.TestCase):
   if not BASE.is_file():
     self.skipTest('historical source-kit archive is not published in this repository')
   with zipfile.ZipFile(BASE) as z:
-   for p in paths:self.assertEqual((R/p).read_bytes(),z.read(p),p)
+   for p in paths:
+    baseline,current=z.read(p),(R/p).read_bytes()
+    if p=='custom-data/niuma_glass.trime.yaml':
+     baseline,current=without_numeric_layout(baseline),without_numeric_layout(current)
+    self.assertEqual(baseline,current,p)
  def test_controller_is_local_and_requires_explicit_final_confirmation(self):
   s=(R/'custom-src/NiumaVoiceController.kt').read_text('utf-8')
   self.assertIn('OfflineVoiceInput(service)',s);self.assertNotIn('SystemVoiceInput(service)',s)

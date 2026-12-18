@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
+import com.osfans.trime.R
 import com.osfans.trime.core.CompositionProto
 import com.osfans.trime.core.RimeMessage
 import com.osfans.trime.daemon.RimeSession
@@ -35,6 +36,7 @@ import com.osfans.trime.ime.glass.InnerStrokeLight
 import com.osfans.trime.ime.glass.Result as GlassResult
 import com.osfans.trime.ime.glass.Params as GlassParams
 import com.osfans.trime.ime.bar.InputBarDelegate
+import com.osfans.trime.ime.bar.ui.ToolButton
 import com.osfans.trime.ime.broadcast.EnterKeyDisplayDelegate
 import com.osfans.trime.ime.broadcast.InputBroadcastReceiver
 import com.osfans.trime.ime.broadcast.InputBroadcaster
@@ -90,6 +92,10 @@ class InputView(
             scaleType = ImageView.ScaleType.CENTER_CROP
         }
     private val placeholderListener = OnClickListener { }
+
+    private var keysFolded = false
+    private val foldKeysButton =
+        ToolButton(themedContext, R.drawable.ic_baseline_arrow_drop_down_24, scope)
 
     private val leftPaddingSpace =
         view(::View) {
@@ -183,7 +189,7 @@ class InputView(
     fun refreshColors() {
         keyboardBackground.imageDrawable = scope.drawable("keyboard_background")
         popup.refreshColors()
-        keyboardWindow.refreshColors()
+        foldKeysButton.refreshColors()
         inputBar.refreshColors()
         preedit.refreshColors()
         windowManager.refreshColors()
@@ -249,6 +255,17 @@ class InputView(
                         above(bottomPaddingSpace)
                     },
                 )
+                add(
+                    foldKeysButton,
+                    lParams(dp(28), dp(inputBar.themedHeight)) {
+                        // Same vertical band as the candidate/toolbar bar so the control
+                        // survives every bar state, folded or expanded.
+                        endOfParent()
+                        if (embeddedPreedit) below(preedit.ui.root) else topOfParent()
+                    },
+                )
+                foldKeysButton.setOnClickListener { setKeysFolded(!keysFolded) }
+                foldKeysButton.visibility = View.GONE
                 add(
                     bottomPaddingSpace,
                     lParams {
@@ -489,10 +506,31 @@ class InputView(
         restarting: Boolean = false,
     ) {
         updateEnterKeyLabel(info)
+        syncFoldControl()
         broadcaster.onStartInput(info)
         if (!restarting) {
             windowManager.attachWindow(KeyboardWindow)
         }
+    }
+
+    /**
+     * The keycap fold control appears only while a hardware keyboard drives the inline
+     * layout; disconnecting it restores the expanded board.
+     */
+    fun syncFoldControl() {
+        val show = service.isExternalHardwareKeyboardConnected()
+        foldKeysButton.visibility = if (show) View.VISIBLE else View.GONE
+        if (!show && keysFolded) setKeysFolded(false)
+    }
+
+    /** Folds only the keycap board; the candidate/preedit bar stays visible. */
+    fun setKeysFolded(fold: Boolean) {
+        keysFolded = fold
+        windowManager.view.visibility = if (fold) View.GONE else View.VISIBLE
+        foldKeysButton.setIcon(
+            if (fold) R.drawable.ic_baseline_expand_less_24
+            else R.drawable.ic_baseline_arrow_drop_down_24,
+        )
     }
 
     fun updateEnterKeyLabel(info: EditorInfo) {
@@ -503,6 +541,7 @@ class InputView(
         when (it) {
             is RimeMessage.SchemaMessage -> {
                 broadcaster.onRimeSchemaUpdated(it.data)
+                syncFoldControl()
 
                 windowManager.attachWindow(KeyboardWindow)
             }

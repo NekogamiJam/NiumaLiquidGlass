@@ -134,8 +134,17 @@ class NumericAndSymbolSwipeUp(unittest.TestCase):
         cls.number = text.split("  number:", 1)[1].split("  symbols:", 1)[0]
         cls.symbols = text.split("  symbols:", 1)[1].split("  default:", 1)[0]
 
-    def test_number_default_key_has_swipe_up(self):
-        self.assertIn("{click: Keyboard_default, long_click: Keyboard_symbols, swipe_up: Keyboard_symbols}", self.number)
+    def test_number_footer_has_independent_tap_keys(self):
+        # Both switches are independent taps in the full-width footer.
+        order = [
+            self.number.index("{click: Keyboard_default"),
+            self.number.index("{click: niuma_number_symbols"),
+            self.number.index("{click: 'KP_0'"),
+            self.number.index("{click: '.'"),
+            self.number.index("{click: Return"),
+        ]
+        self.assertEqual(sorted(order), order)
+        self.assertNotIn("swipe_up: Keyboard_symbols", self.number)
 
     def test_symbol_printable_long_clicks_have_swipe_up(self):
         # Each entry with a printable long_click (single non-special character) must also carry swipe_up.
@@ -150,6 +159,41 @@ class NumericAndSymbolSwipeUp(unittest.TestCase):
     def test_symbol_special_long_clicks_unchanged(self):
         for token in ("long_click: one_hand_switch_1", "long_click: one_hand_switch_3", "long_click: Escape"):
             self.assertIn(token, self.symbols)
+
+
+class PaletteRefresh(unittest.TestCase):
+    """Guard wiring for in-place scheme changes and reuse of detached layouts."""
+
+    def test_side_panel_and_glyphs_refresh_without_recreating_scroll_view(self):
+        view = read(KB / "KeyboardView.kt")
+        body = view.split("fun refreshColors() {", 1)[1].split("fun invalidateAllKeys()", 1)[0]
+        self.assertIn("ColorManager.currentScope()?.colors?.keyTextColor", body)
+        self.assertIn("surface.updateAppearance(", body)
+        self.assertIn("sideColumnContent?.children?.forEach { it.invalidate() }", body)
+        self.assertIn("invalidateAllKeys()", body)
+        self.assertNotIn("buildSideColumnView()", body)
+
+    def test_visible_and_reattached_keyboards_use_the_same_refresh(self):
+        window = read(KB / "KeyboardWindow.kt")
+        current = window.split("override fun refreshColors() {", 1)[1].split("override fun", 1)[0]
+        self.assertIn("currentKeyboardView?.refreshColors()", current)
+        attach = window.split("private fun attachKeyboard(", 1)[1].split("private fun smartMatchKeyboard()", 1)[0]
+        self.assertLess(attach.index("it.refreshColors()"), attach.index("add(it, lParams"))
+
+    def test_scheme_refresh_reaches_fold_button_and_cached_resident_windows(self):
+        ime = KB.parent
+        service = read(ime / "core/TrimeInputMethodService.kt")
+        self.assertIn("inputView?.refreshColors()", service)
+        self.assertIn("candidatesView?.refreshColors()", service)
+        view = read(ime / "core/InputView.kt")
+        body = view.split("fun refreshColors() {", 1)[1].split("    init {", 1)[0]
+        for component in ("foldKeysButton", "inputBar", "windowManager", "popup", "preedit"):
+            self.assertIn(f"{component}.refreshColors()", body)
+        manager = read(ime / "window/BoardWindowManager.kt")
+        body = manager.split("fun refreshColors() {", 1)[1].split("val view:", 1)[0]
+        self.assertIn("cachedResidentWindows.values.forEach", body)
+        self.assertIn("cachedView != null && window !== active", body)
+        self.assertIn("active?.refreshColors()", body)
 
 
 if __name__ == "__main__":

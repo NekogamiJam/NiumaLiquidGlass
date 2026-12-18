@@ -194,6 +194,8 @@ class KeyboardWindow(di: DI) :
         }
 
         view.let {
+            // Cached layouts may have been detached when the scheme changed.
+            it.refreshColors()
             keyboardView.apply {
                 (it.parent as? android.view.ViewGroup)?.removeView(it)
                 add(it, lParams(matchParent, matchParent))
@@ -286,9 +288,9 @@ class KeyboardWindow(di: DI) :
         attachKeyboard(id)
     }
 
-    /** Repaints the keyboard after a color-scheme switch; keys re-resolve their colors. */
+    /** Refresh the active layout in place, including the shared side-column surface. */
     override fun refreshColors() {
-        currentKeyboardView?.invalidateAllKeys()
+        currentKeyboardView?.refreshColors()
     }
 
     override fun onEnterKeyLabelUpdate(label: String) {
