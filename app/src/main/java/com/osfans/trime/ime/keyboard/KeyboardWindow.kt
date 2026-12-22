@@ -87,6 +87,20 @@ class KeyboardWindow(di: DI) :
     private val activeKeyboard: Keyboard? get() = cachedKeyboards[currentKeyboardId]?.first
     private val currentKeyboardView: KeyboardView? get() = cachedKeyboards[currentKeyboardId]?.second
 
+    private val shortcutState = NiumaShortcutState()
+    private var boardAttached = false
+    private var lastEditorPackage: String? = null
+    private var lastNonShortcutKeyboardId = ""
+    var onShortcutSelectionChanged: ((Boolean) -> Unit)? = null
+
+    val isShortcutSelected: Boolean
+        get() = boardAttached && NiumaShortcutState.isShortcutLayout(currentKeyboardId)
+
+    fun clearShortcutModifiers() {
+        shortcutState.clear()
+        if (NiumaShortcutState.isShortcutLayout(currentKeyboardId)) currentKeyboardView?.invalidateAllKeys()
+    }
+
     private val keyboardActionListener = commonKeyboardActionListener.listener
 
     private var lastIsPortrait: Boolean? = null
@@ -168,7 +182,12 @@ class KeyboardWindow(di: DI) :
 
         val config = selectKeyboardConfig(target)
         val keyboard = activeKeyboard ?: Keyboard(context, theme, computeAllowedWidth(), config)
-        val view = currentKeyboardView ?: KeyboardView(context, theme, keyboard, popup, service, keyboardActionListener, enterKeyDisplay)
+        val isShortcut = NiumaShortcutState.isShortcutLayout(target)
+        if (!isShortcut) lastNonShortcutKeyboardId = target
+        val view = currentKeyboardView ?: KeyboardView(
+            context, theme, keyboard, popup, service, keyboardActionListener, enterKeyDisplay,
+            shortcutState.takeIf { isShortcut },
+        )
 
         if (activeKeyboard == null) {
             cachedKeyboards[target] = keyboard to view
@@ -183,7 +202,7 @@ class KeyboardWindow(di: DI) :
             val currentMode = rime.run { statusCached }.isAsciiMode
             val targetMode = if (it.resetAsciiMode) it.asciiMode else it.lastAsciiMode
 
-            if (currentMode != targetMode) {
+            if (!isShortcut && currentMode != targetMode) {
                 service.postRimeJob {
                     commitComposition()
                     setRuntimeOption("ascii_mode", targetMode)
@@ -201,6 +220,7 @@ class KeyboardWindow(di: DI) :
                 add(it, lParams(matchParent, matchParent))
             }
         }
+        onShortcutSelectionChanged?.invoke(isShortcutSelected)
     }
 
     private fun smartMatchKeyboard(): String {
@@ -266,15 +286,20 @@ class KeyboardWindow(di: DI) :
     }
 
     fun switchKeyboard(to: String) {
-        val target = evalKeyboard(to)
         ContextCompat.getMainExecutor(service).execute {
+            val requested = if (to == NiumaShortcutState.TOOLBAR_TARGET) {
+                if (NiumaShortcutState.NAV !in presetKeyboardIds) return@execute
+                NiumaShortcutState.toolbarTarget(currentKeyboardId, lastNonShortcutKeyboardId)
+            } else to
+            val target = evalKeyboard(requested)
             if (cachedKeyboards.containsKey(target)) {
                 if (target == currentKeyboardId) return@execute
             }
+            if (!NiumaShortcutState.isShortcutLayout(target)) clearShortcutModifiers()
             detachCurrentView()
             attachKeyboard(target)
+            Timber.d("Switched to keyboard: $target")
         }
-        Timber.d("Switched to keyboard: $target")
     }
 
     fun refreshKeyboards(isAll: Boolean = false) {
@@ -298,6 +323,9 @@ class KeyboardWindow(di: DI) :
     }
 
     override fun onStartInput(info: EditorInfo) {
+        clearShortcutModifiers()
+        val sameApp = !info.packageName.isNullOrEmpty() && info.packageName == lastEditorPackage
+        lastEditorPackage = info.packageName
         val targetKeyboard =
             when (info.imeOptions and EditorInfo.IME_FLAG_FORCE_ASCII) {
                 EditorInfo.IME_FLAG_FORCE_ASCII -> ".ascii"
@@ -326,7 +354,10 @@ class KeyboardWindow(di: DI) :
                     }
                 }
             }
-        switchKeyboard(targetKeyboard)
+        // Tab may transfer focus to another editor in the same app. Keep the layer there,
+        // but reset the one-shot modifiers above and respect specialized input types.
+        val keepShortcuts = targetKeyboard.isEmpty() && sameApp && NiumaShortcutState.isShortcutLayout(currentKeyboardId)
+        if (!keepShortcuts) switchKeyboard(targetKeyboard)
         val isAsciiMode = rime.run { statusCached }.isAsciiMode
         if (targetKeyboard == ".ascii" || targetKeyboard == "number") {
             if (tempAsciiMode == null) {
@@ -342,7 +373,7 @@ class KeyboardWindow(di: DI) :
                 }
                 tempAsciiMode = null
             } ?: activeKeyboard?.let {
-                if (theme.style.resetAsciiModeOnFocusChange) {
+                if (!keepShortcuts && theme.style.resetAsciiModeOnFocusChange) {
                     val targetMode = if (it.resetAsciiMode) it.asciiMode else it.lastAsciiMode
                     if (isAsciiMode != targetMode) {
                         service.postRimeJob { setRuntimeOption("ascii_mode", targetMode) }
@@ -409,9 +440,14 @@ class KeyboardWindow(di: DI) :
     }
 
     override fun onAttached() {
+        boardAttached = true
+        onShortcutSelectionChanged?.invoke(isShortcutSelected)
     }
 
     override fun onDetached() {
+        boardAttached = false
+        clearShortcutModifiers()
+        onShortcutSelectionChanged?.invoke(false)
         currentKeyboardView?.onDetach()
     }
 }

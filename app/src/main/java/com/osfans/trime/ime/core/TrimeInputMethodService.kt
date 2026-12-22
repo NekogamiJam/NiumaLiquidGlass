@@ -914,11 +914,13 @@ open class TrimeInputMethodService : LifecycleInputMethodService() {
 
     override fun onFinishInput() {
         invalidateNiumaInputSession()
+        inputView?.clearShortcutModifiers()
         super.onFinishInput()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         invalidateNiumaInputSession()
+        inputView?.clearShortcutModifiers()
         Timber.d("onFinishInputView: finishingInput=$finishingInput")
         decorLocationUpdated = false
         inputView?.dismissCandidateActionMenu()

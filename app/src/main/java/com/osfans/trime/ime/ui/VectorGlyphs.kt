@@ -14,6 +14,7 @@ object VectorGlyphs {
         "settings" to Glyph(R.drawable.vec_settings, "设置"),
         "phrase" to Glyph(R.drawable.vec_phrase, "短语"),
         "edit" to Glyph(R.drawable.vec_edit, "编辑"),
+        "shortcuts" to Glyph(R.drawable.vec_shortcuts, "快捷键"),
         "clipboard" to Glyph(R.drawable.vec_clipboard, "剪贴板"),
         "emoji" to Glyph(R.drawable.vec_emoji, "表情"),
         "voice" to Glyph(R.drawable.vec_voice, "语音输入"),

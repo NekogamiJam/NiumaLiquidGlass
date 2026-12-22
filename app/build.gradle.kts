@@ -27,8 +27,8 @@ android {
         applicationId = "local.niuma.glass"
         minSdk = 31
         targetSdk = 35
-        versionCode = 10
-        versionName = "0.1.8"
+        versionCode = 12
+        versionName = "0.1.10"
 
         multiDexEnabled = true
         buildConfigField("String", "BUILDER", "\"${project.builder}\"")

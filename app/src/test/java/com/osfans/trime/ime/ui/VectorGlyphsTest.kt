@@ -10,6 +10,7 @@ class VectorGlyphsTest :
                 "settings" to "设置",
                 "phrase" to "短语",
                 "edit" to "编辑",
+                "shortcuts" to "快捷键",
                 "clipboard" to "剪贴板",
                 "emoji" to "表情",
                 "voice" to "语音输入",

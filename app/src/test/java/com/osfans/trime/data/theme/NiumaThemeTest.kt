@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.osfans.trime.data.theme
 
+import android.view.KeyEvent
 import com.osfans.trime.data.theme.model.KeyActionToken
+import com.osfans.trime.ime.keyboard.KeyCode
+import com.osfans.trime.ime.keyboard.NiumaShortcutState
 import com.osfans.trime.ime.keyboard.NiumaSideColumnPolicy
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
@@ -108,6 +111,42 @@ class NiumaThemeTest : FunSpec({
             (kotlin.math.abs(footer[1] + footer[2] - width) <= 1) shouldBe true
         }
     }
+    test("shortcut layer keeps direct chords on the first row and exposes all letters") {
+        val theme = load()
+        fun tokens(id: String) = theme.presetKeyboards.getValue(id).keys.map {
+            (it.click as? KeyActionToken.Plain)?.token
+        }
+        val nav = theme.presetKeyboards.getValue(NiumaShortcutState.NAV)
+        val abc = theme.presetKeyboards.getValue(NiumaShortcutState.ABC)
+        nav.rowLengths shouldBe listOf(5, 5, 5, 5)
+        abc.rowLengths shouldBe listOf(5, 10, 11, 9, 5)
+        val navTokens = tokens(NiumaShortcutState.NAV)
+        val abcTokens = tokens(NiumaShortcutState.ABC)
+        navTokens.take(5) shouldBe listOf(
+            "niuma_shortcut_tab", "niuma_shortcut_alt_down", "niuma_shortcut_shift_tab", "Escape", "niuma_shortcut_enter",
+        )
+        abcTokens.take(5) shouldBe navTokens.take(5)
+        abcTokens.drop(5).dropLast(5).filterNotNull().joinToString("") shouldBe "qwertyuiopasdfghjklzxcvbnm"
+        navTokens.takeLast(5).take(4) shouldBe abcTokens.takeLast(5).take(4)
+        navTokens.takeLast(5).first() shouldBe "Keyboard_default"
+        theme.presetKeys.getValue("niuma_shortcut_show_abc").select shouldBe NiumaShortcutState.ABC
+        theme.presetKeys.getValue("niuma_shortcut_show_nav").select shouldBe NiumaShortcutState.NAV
+        val original = KeyCode.androidKeyNameToCode
+        try {
+            KeyCode.androidKeyNameToCode = { 0 } // JVM: verify the app's Rime-name map without the platform stub.
+            fun resolve(id: String) = KeyCode.parse(theme.presetKeys.getValue(id).send)
+            resolve("niuma_shortcut_tab") shouldBe (KeyEvent.KEYCODE_TAB to 0)
+            resolve("niuma_shortcut_alt_down") shouldBe (KeyEvent.KEYCODE_DPAD_DOWN to KeyEvent.META_ALT_ON)
+            resolve("niuma_shortcut_shift_tab") shouldBe (KeyEvent.KEYCODE_TAB to KeyEvent.META_SHIFT_ON)
+            resolve("niuma_shortcut_ctrl") shouldBe (KeyEvent.KEYCODE_CTRL_LEFT to 0)
+            resolve("niuma_shortcut_alt") shouldBe (KeyEvent.KEYCODE_ALT_LEFT to 0)
+            resolve("niuma_shortcut_shift") shouldBe (KeyEvent.KEYCODE_SHIFT_LEFT to 0)
+            resolve("Page_Up") shouldBe (KeyEvent.KEYCODE_PAGE_UP to 0)
+            resolve("Page_Down") shouldBe (KeyEvent.KEYCODE_PAGE_DOWN to 0)
+        } finally {
+            KeyCode.androidKeyNameToCode = original
+        }
+    }
     test("QWERTY rows retain all 26 letters and widths sum to four complete rows") {
         val keyboard = load().presetKeyboards.getValue("default")
         keyboard.asciiMode shouldBe 0
@@ -157,6 +196,15 @@ class NiumaThemeTest : FunSpec({
         for (id in listOf("default", "niuma_dark")) {
             theme.presetColorSchemes.getValue(id).getValue("text_back_color") shouldBe "0x00000000"
         }
+    }
+    test("shortcut icon is an independent toolbar action immediately left of edit") {
+        val theme = load()
+        val buttons = theme.toolBar.buttons.drop(1).asReversed()
+        val shortcuts = buttons.single { it.action == NiumaShortcutState.TOOLBAR_ACTION }
+        buttons[buttons.indexOf(shortcuts) + 1].action shouldBe "niuma_edit"
+        shortcuts.foreground.style shouldBe "vec@shortcuts"
+        theme.presetKeys.getValue(shortcuts.action).select shouldBe NiumaShortcutState.TOOLBAR_TARGET
+        theme.presetKeys.getValue("niuma_edit").select shouldBe "niuma_edit"
     }
     test("toolbar includes real voice and local clipboard/edit/phrase/emoji actions") {
         val toolbar = load().toolBar

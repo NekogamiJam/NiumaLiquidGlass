@@ -38,6 +38,7 @@ import com.osfans.trime.ime.core.TrimeInputMethodService
 import com.osfans.trime.ime.keyboard.CommonKeyboardActionListener
 import com.osfans.trime.ime.keyboard.KeyBehavior
 import com.osfans.trime.ime.keyboard.KeyboardWindow
+import com.osfans.trime.ime.keyboard.NiumaShortcutState
 import com.osfans.trime.ime.switches.SwitchOptionWindow
 import com.osfans.trime.ime.window.BoardWindow
 import com.osfans.trime.ime.window.BoardWindowManager
@@ -163,6 +164,9 @@ class InputBarDelegate(override val di: DI) :
             }
         }
     }
+
+    fun updateShortcutSelection(active: Boolean) =
+        alwaysUi.buttonsUi.setActionSelected(NiumaShortcutState.TOOLBAR_ACTION, active)
 
     private fun dismissClipboardSuggestion() {
         clipboardTimeoutJob?.cancel()

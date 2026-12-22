@@ -90,9 +90,9 @@ class KeyView(
     init {
         glassSurface?.let { addView(it, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT)) }
         setWillNotDraw(false)
-        isRepeatable = key.click?.isRepeatable ?: false
-        isSlideCursor = key.click?.isSlideCursor ?: false
-        isSlideDelete = key.click?.isSlideDelete ?: false
+        isRepeatable = !keyboardView.isShortcutLayout && key.click?.isRepeatable == true
+        isSlideCursor = !keyboardView.isShortcutLayout && key.click?.isSlideCursor == true
+        isSlideDelete = !keyboardView.isShortcutLayout && key.click?.isSlideDelete == true
         hasLongPress = key.hasAction(KeyBehavior.LONG_CLICK)
         hasDouble = key.hasAction(KeyBehavior.DOUBLE_CLICK)
         hasLazyDouble = key.hasAction(KeyBehavior.LAZY_DOUBLE_CLICK)
@@ -106,7 +106,16 @@ class KeyView(
             showPopupPreview()
         }
 
-        onRelease = { behavior, isFromLongPress ->
+        onRelease = release@{ behavior, isFromLongPress ->
+            if (keyboardView.isShortcutLayout) {
+                if (behavior == KeyBehavior.CLICK && !isFromLongPress) {
+                    key.click?.let { keyboardView.pressShortcut(it, gesturePressEpoch) }
+                }
+                setPressedState(false)
+                dismissPopupPreview()
+                if (keyboard.firstPressedKeyIndex == id) keyboard.firstPressedKeyIndex = -1
+                return@release
+            }
             Timber.d("KeyView release: label=${key.getLabel()}, behavior=$behavior, fromLongPress=$isFromLongPress")
             if (isFromLongPress) {
                 if (hasPopup) {
@@ -324,7 +333,7 @@ class KeyView(
         glassSurface?.updateAppearance(
             LiquidGlassStyle.isDarkForKeyText(ColorManager.currentScope()?.colors?.keyTextColor ?: key.getTextColor()),
             dp(key.roundCorner.coerceAtLeast(0f)), keyPressed,
-            key.isOn || (key.click?.let { it.isModifierKey && keyboard.modifier.hasFlag(it.modifierKeyOnMask) } == true),
+            keyboardView.isShortcutModifierArmed(key.code) || key.isOn || (key.click?.let { it.isModifierKey && keyboard.modifier.hasFlag(it.modifierKeyOnMask) } == true),
             // Caps Lock is carried by the SHIFT bit; the Shift key already lights via modifier flags.
         )
         // Background render node first, sharp parent glyphs last. No blur on this whole View.

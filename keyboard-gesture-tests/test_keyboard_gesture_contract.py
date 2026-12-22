@@ -196,5 +196,22 @@ class PaletteRefresh(unittest.TestCase):
         self.assertIn("active?.refreshColors()", body)
 
 
+class ShortcutRouting(unittest.TestCase):
+    def test_shortcut_layer_dispatches_key_events_not_text_or_rime(self):
+        view = read(KB / "KeyboardView.kt")
+        body = view.split("internal fun pressShortcut(", 1)[1].split("internal val labelEnter:", 1)[0]
+        self.assertIn("niumaGestureSessionGuard(pressEpoch)", body)
+        self.assertIn("service.sendDownUpKeyEvent(action.code, service.meta(", body)
+        for forbidden in ("commitText(", "processKey(", "simulateKeySequence("):
+            self.assertNotIn(forbidden, body)
+
+    def test_shortcuts_clear_modifiers_before_retaining_layer_on_editor_change(self):
+        window = read(KB / "KeyboardWindow.kt")
+        body = window.split("override fun onStartInput(info: EditorInfo) {", 1)[1]
+        self.assertLess(body.index("clearShortcutModifiers()"), body.index("val keepShortcuts"))
+        self.assertIn("targetKeyboard.isEmpty() && sameApp", body)
+        self.assertIn("if (!keepShortcuts) switchKeyboard(targetKeyboard)", body)
+
+
 if __name__ == "__main__":
     unittest.main()

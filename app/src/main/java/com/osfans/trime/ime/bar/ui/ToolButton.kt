@@ -137,6 +137,10 @@ class ToolButton(context: Context, private val scope: ThemeScope) : GestureFrame
                 backgroundStateDrawable(bg, highlight = true),
             )
             addState(
+                intArrayOf(android.R.attr.state_selected),
+                backgroundStateDrawable(bg, highlight = true),
+            )
+            addState(
                 intArrayOf(),
                 backgroundStateDrawable(bg, highlight = false),
             )

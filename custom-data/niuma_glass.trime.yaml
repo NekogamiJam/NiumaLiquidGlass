@@ -119,6 +119,16 @@ preset_keys:
   niuma_number_symbols: {label: 'vec@symbol', send: Eisu_toggle, select: symbols}
   Return1: {label: enter_labels}
   niuma_edit: {label: 编辑, send: Eisu_toggle, select: niuma_edit}
+  niuma_shortcut_toolbar: {label: 快捷键, send: Eisu_toggle, select: .niuma_shortcuts}
+  niuma_shortcut_tab: {label: Tab, send: Tab}
+  niuma_shortcut_alt_down: {label: 'Alt+↓', send: 'Alt+Down'}
+  niuma_shortcut_shift_tab: {label: 'Shift+Tab', send: 'Shift+Tab'}
+  niuma_shortcut_enter: {label: 回车, send: Return}
+  niuma_shortcut_ctrl: {label: Ctrl, send: Control_L}
+  niuma_shortcut_alt: {label: Alt, send: Alt_L}
+  niuma_shortcut_shift: {label: Shift, send: Shift_L}
+  niuma_shortcut_show_abc: {label: ABC, send: Eisu_toggle, select: niuma_shortcuts_abc}
+  niuma_shortcut_show_nav: {label: 导航, send: Eisu_toggle, select: niuma_shortcuts}
   niuma_phrases: {label: 短语, send: FUNCTION, command: clipboard_window, option: '1'}
   niuma_select_left: {label: 左选, send: Shift+Left, repeatable: true}
   niuma_select_right: {label: 右选, send: Shift+Right, repeatable: true}
@@ -145,6 +155,10 @@ tool_bar:
     - action: niuma_edit
       size: [42, 38]
       foreground: {style: 'vec@edit', font_size: 20}
+    # This bar renders right-to-left, so this icon sits immediately left of 编辑.
+    - action: niuma_shortcut_toolbar
+      size: [42, 38]
+      foreground: {style: 'vec@shortcuts', font_size: 20}
     - action: niuma_phrases
       size: [42, 38]
       foreground: {style: 'vec@phrase', font_size: 20}
@@ -187,6 +201,78 @@ preset_keyboards:
       - {click: space, width: 20}
       - {click: BackSpace, width: 20}
       - {click: Return, width: 20}
+  niuma_shortcuts:
+    name: 快捷键
+    width: 20
+    height: 51
+    row_lengths: [5, 5, 5, 5]
+    keys:
+      - {click: niuma_shortcut_tab}
+      - {click: niuma_shortcut_alt_down}
+      - {click: niuma_shortcut_shift_tab, key_text_size: 14}
+      - {click: Escape}
+      - {click: niuma_shortcut_enter}
+      - {click: Left}
+      - {click: Up}
+      - {click: Down}
+      - {click: Right}
+      - {click: BackSpace}
+      - {click: Home}
+      - {click: End}
+      - {click: Page_Up}
+      - {click: Page_Down}
+      - {click: Delete}
+      - {click: Keyboard_default}
+      - {click: niuma_shortcut_ctrl}
+      - {click: niuma_shortcut_alt}
+      - {click: niuma_shortcut_shift}
+      - {click: niuma_shortcut_show_abc}
+  niuma_shortcuts_abc:
+    name: 快捷键字母区
+    width: 20
+    height: 51
+    row_lengths: [5, 10, 11, 9, 5]
+    keys:
+      - {click: niuma_shortcut_tab}
+      - {click: niuma_shortcut_alt_down}
+      - {click: niuma_shortcut_shift_tab, key_text_size: 14}
+      - {click: Escape}
+      - {click: niuma_shortcut_enter}
+      - {click: q, width: 10, height: 34}
+      - {click: w, width: 10}
+      - {click: e, width: 10}
+      - {click: r, width: 10}
+      - {click: t, width: 10}
+      - {click: y, width: 10}
+      - {click: u, width: 10}
+      - {click: i, width: 10}
+      - {click: o, width: 10}
+      - {click: p, width: 10}
+      - {width: 5, height: 34}
+      - {click: a, width: 10, height: 34}
+      - {click: s, width: 10}
+      - {click: d, width: 10}
+      - {click: f, width: 10}
+      - {click: g, width: 10}
+      - {click: h, width: 10}
+      - {click: j, width: 10}
+      - {click: k, width: 10}
+      - {click: l, width: 10}
+      - {width: 5}
+      - {width: 15, height: 34}
+      - {click: z, width: 10, height: 34}
+      - {click: x, width: 10}
+      - {click: c, width: 10}
+      - {click: v, width: 10}
+      - {click: b, width: 10}
+      - {click: n, width: 10}
+      - {click: m, width: 10}
+      - {width: 15}
+      - {click: Keyboard_default}
+      - {click: niuma_shortcut_ctrl}
+      - {click: niuma_shortcut_alt}
+      - {click: niuma_shortcut_shift}
+      - {click: niuma_shortcut_show_nav}
   # Numeric and symbol layouts: copied from trime.yaml with explicit swipe_up matching each advertised
   # printable long_click (the upper legend), so swipe-up never falls back to tap.
   number:

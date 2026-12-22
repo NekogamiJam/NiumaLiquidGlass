@@ -26,8 +26,8 @@
   {
     "name": "niuma_glass.trime.yaml",
     "source": "custom-data\\niuma_glass.trime.yaml",
-    "sha256": "1f81599db6e189e2f48e3667e469b1cd415d66efe615a3d12bf9ff8a0c3aa972",
-    "bytes": 12282
+    "sha256": "8d33a95793ae050b4ea9ab34d9b440559bec76b930879a1daeb487d533aac249",
+    "bytes": 15378
   },
   {
     "name": "lua/niuma_fourcode.lua",

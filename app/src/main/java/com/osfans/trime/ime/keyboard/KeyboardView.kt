@@ -9,6 +9,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Outline
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
@@ -27,7 +28,7 @@ import splitties.dimensions.dp
 
 // TODO: move layout calculation responsibilities from Keyboard to KeyboardView using ConstraintLayout
 @SuppressLint("ViewConstructor")
-class KeyboardView(
+class KeyboardView internal constructor(
     context: Context,
     private val theme: Theme,
     private val keyboard: Keyboard,
@@ -35,11 +36,37 @@ class KeyboardView(
     val service: TrimeInputMethodService,
     private val keyboardActionListener: KeyboardActionListener,
     private val enterKeyDisplay: EnterKeyDisplayDelegate,
+    private val shortcutState: NiumaShortcutState? = null,
 ) : FrameLayout(context) {
 
     private val keys get() = keyboard.keys
     private var sideColumnSurface: GlassKeySurface? = null
     private var sideColumnContent: LinearLayout? = null
+
+    internal val isShortcutLayout get() = shortcutState != null
+
+    internal fun isShortcutModifierArmed(code: Int) = shortcutState?.isArmed(code) == true
+
+    internal fun pressShortcut(action: KeyAction, pressEpoch: Long) {
+        val state = shortcutState ?: return
+        if (!isShown || service.niumaGestureSessionGuard(pressEpoch)?.invoke() != true) return
+        if (action.code == KeyEvent.KEYCODE_EISU) {
+            keyboardActionListener.onAction(action)
+            return
+        }
+        if (!KeyCode.isStandardKey(action.code)) return
+        val modifiers = state.takeKey(action.code, action.modifier)
+        invalidateAllKeys()
+        if (modifiers == null) return
+        // Explicit editor events: no Rime key binding, gesture, or text fallback can swallow Tab/Alt+Down.
+        service.onNiumaInputAction(resetContext = true)
+        service.cancelNiumaVoiceInput()
+        service.sendDownUpKeyEvent(action.code, service.meta(
+            ctrl = modifiers and KeyEvent.META_CTRL_ON != 0,
+            alt = modifiers and KeyEvent.META_ALT_ON != 0,
+            shift = modifiers and KeyEvent.META_SHIFT_ON != 0,
+        ))
+    }
 
     internal val labelEnter: String
         get() = enterKeyDisplay.keyLabel

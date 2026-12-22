@@ -33,6 +33,7 @@ class ButtonsBarUi(
     }
 
     val firstButton: ToolButton?
+    private val actionButtons = mutableListOf<Pair<String, ToolButton>>()
 
     private val defaultButtonSize = theme.style.run { candidateViewHeight + commentHeight }
 
@@ -67,6 +68,7 @@ class ButtonsBarUi(
                 marginEnd = ctx.dp(theme.toolBar.buttonSpacing)
             }
             root.addView(button, lParams)
+            actionButtons += config.action to button
         }
     }
 
@@ -82,6 +84,10 @@ class ButtonsBarUi(
 
     fun updateStyle(option: String, enabled: Boolean) {
         root.children.forEach { (it as ToolButton).updateStyle(option, enabled) }
+    }
+
+    fun setActionSelected(action: String, selected: Boolean) {
+        actionButtons.forEach { (id, button) -> if (id == action) button.isSelected = selected }
     }
 
     /** Restyles the toolbar buttons after a scheme switch. */

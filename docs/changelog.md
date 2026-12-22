@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.10
+
+- Added a dedicated shortcut layer for hardware-style key input: `Tab`, `Alt+Down`, `Shift+Tab`, `Esc`, Enter, arrow/page navigation and Delete, plus a one-shot `Ctrl`/`Alt`/`Shift` combination row; `ABC` switches to a full letter layer while keeping the same first row.
+- The layer opens from a standalone vector icon in the toolbar, immediately left of the edit button; tapping it again returns to the originating keyboard, and the bottom-left back key still returns to the main letter keyboard.
+- Shortcut keys dispatch real Android key events, never text commits or Rime key bindings, so editors and terminals receive Tab and chords directly.
+- One-shot modifiers clear after each chord, on editor focus changes, and when the IME hides; Tab-driven focus moves inside the same app keep the layer open.
+
 ## 0.1.8
 
 - Physical keyboard support: `;` and `z` select the second/third candidate of the current page in the niuma_glass schema; a fold control collapses the key caps while an external full-size keyboard is attached, and restores them on detach.

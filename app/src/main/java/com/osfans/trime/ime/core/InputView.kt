@@ -276,6 +276,9 @@ class InputView(
                 )
             }
 
+        keyboardWindow.onShortcutSelectionChanged = inputBar::updateShortcutSelection
+        inputBar.updateShortcutSelection(keyboardWindow.isShortcutSelected)
+
         updateWindowViewHeightJob =
             service.lifecycleScope.launch {
                 keyboardWindow.currentKeyboardHeight.collect {
@@ -524,8 +527,11 @@ class InputView(
     }
 
     /** Folds only the keycap board; the candidate/preedit bar stays visible. */
+    fun clearShortcutModifiers() = keyboardWindow.clearShortcutModifiers()
+
     fun setKeysFolded(fold: Boolean) {
         keysFolded = fold
+        if (fold) clearShortcutModifiers()
         windowManager.view.visibility = if (fold) View.GONE else View.VISIBLE
         foldKeysButton.setIcon(
             if (fold) R.drawable.ic_baseline_expand_less_24

@@ -1,12 +1,29 @@
 from pathlib import Path
 import hashlib,zipfile,unittest
 R=Path(__file__).resolve().parents[1];B=R/'out/RimeLiquidGlass-SenseVoice-source-kit-20261114.zip'
-def without_numeric_layout(data):
- # NiumaThemeTest owns numeric layout; still compare the rest of the old theme.
+def without_owned_utility_layouts(data):
+ # NiumaThemeTest owns numeric and shortcut layouts; compare the rest of the old theme.
  lines=data.splitlines(keepends=True)
  start=next(i for i,line in enumerate(lines) if line.startswith(b'  number:'))
  end=next(i for i,line in enumerate(lines) if i>start and line.startswith(b'  symbols:'))
- return b''.join(line for line in lines[:start]+lines[end:] if not line.startswith(b'  niuma_number_symbols:'))
+ kept=[]
+ in_shortcut_layout=False
+ in_shortcut_toolbar=False
+ for line in lines[:start]+lines[end:]:
+  if line.startswith(b'    # This bar renders right-to-left, so this icon'):
+   continue
+  if line.rstrip() == b'    - action: niuma_shortcut_toolbar':
+   in_shortcut_toolbar=True
+   continue
+  if in_shortcut_toolbar and line.startswith(b'      '):continue
+  in_shortcut_toolbar=False
+  if line.startswith((b'  niuma_shortcuts:', b'  niuma_shortcuts_abc:')):
+   in_shortcut_layout=True
+   continue
+  if in_shortcut_layout and line.startswith(b'    '):continue
+  in_shortcut_layout=False
+  if not line.startswith((b'  niuma_number_symbols:', b'  niuma_shortcut_')):kept.append(line)
+ return b''.join(kept)
 
 class Contracts(unittest.TestCase):
  def test_chinese_engine_voice_keycaps_unchanged(self):
@@ -20,7 +37,7 @@ class Contracts(unittest.TestCase):
     if p.is_file():
      baseline,current=z.read(n),p.read_bytes()
      if n=='custom-data/niuma_glass.trime.yaml':
-      baseline,current=without_numeric_layout(baseline),without_numeric_layout(current)
+      baseline,current=without_owned_utility_layouts(baseline),without_owned_utility_layouts(current)
      self.assertEqual(baseline,current,n)
  def test_suffix_only_guarded_submission(self):
   s=(R/'app/src/main/java/com/osfans/trime/ime/core/TrimeInputMethodService.kt').read_text('utf-8');f=s.split('private fun commitNiumaEnglish(')[1].split('private var niumaAssociation')[0]
@@ -39,5 +56,5 @@ class Contracts(unittest.TestCase):
   for v in ['!it.modifiers.ctrl','!it.modifiers.alt','!it.modifiers.meta','!it.modifiers.release','niumaEnglishIsSafe()','commitText(Character.toString(it.value.value))','return@msg']:self.assertIn(v,f)
   self.assertNotIn('sendDownUpKeyEvent',f)
  def test_version(self):
-  s=(R/'app/build.gradle.kts').read_text('utf-8');self.assertIn('versionName = "0.1.8"',s);self.assertIn('versionCode = 10',s)
+  s=(R/'app/build.gradle.kts').read_text('utf-8');self.assertIn('versionName = "0.1.10"',s);self.assertIn('versionCode = 12',s)
 if __name__=='__main__':unittest.main()

@@ -1,14 +1,39 @@
 """Source/packaging invariants only; not substitutes for recording/lifecycle device tests."""
 from pathlib import Path
-import unittest,zipfile,hashlib,json,importlib.util
+import unittest,zipfile,hashlib,json,importlib.util,re
 R=Path(__file__).resolve().parent.parent
 BASE=R/'out/RimeLiquidGlass-about-source-kit-20261113.zip'
-def without_numeric_layout(data):
- # NiumaThemeTest owns numeric layout; still compare the rest of the old theme.
+def without_owned_utility_layouts(data):
+ # NiumaThemeTest owns numeric and shortcut layouts; compare the rest of the old theme.
  lines=data.splitlines(keepends=True)
  start=next(i for i,line in enumerate(lines) if line.startswith(b'  number:'))
  end=next(i for i,line in enumerate(lines) if i>start and line.startswith(b'  symbols:'))
- return b''.join(line for line in lines[:start]+lines[end:] if not line.startswith(b'  niuma_number_symbols:'))
+ kept=[]
+ in_shortcut_layout=False
+ in_shortcut_toolbar=False
+ for line in lines[:start]+lines[end:]:
+  if line.startswith(b'    # This bar renders right-to-left, so this icon'):
+   continue
+  if line.rstrip() == b'    - action: niuma_shortcut_toolbar':
+   in_shortcut_toolbar=True
+   continue
+  if in_shortcut_toolbar and line.startswith(b'      '):continue
+  in_shortcut_toolbar=False
+  if line.startswith((b'  niuma_shortcuts:', b'  niuma_shortcuts_abc:')):
+   in_shortcut_layout=True
+   continue
+  if in_shortcut_layout and line.startswith(b'    '):continue
+  in_shortcut_layout=False
+  if not line.startswith((b'  niuma_number_symbols:', b'  niuma_shortcut_')):kept.append(line)
+ return b''.join(kept)
+
+def without_shortcut_key_view(data):
+ # Ignore only the new shortcut-layer guards and drawing state, not regular-key behavior.
+ data=re.sub(rb'onRelease = release@\{ behavior, isFromLongPress ->\r?\n            if \(keyboardView\.isShortcutLayout\) \{.*?            \}\r?\n            Timber.d',
+             b'onRelease = { behavior, isFromLongPress ->'+(b'\r\n' if b'\r\n' in data else b'\n')+b'            Timber.d',data,flags=re.S)
+ for kind in (b'Repeatable',b'SlideCursor',b'SlideDelete'):
+  data=data.replace(b'!keyboardView.isShortcutLayout && key.click?.is'+kind+b' == true',b'key.click?.is'+kind+b' ?: false')
+ return data.replace(b'keyboardView.isShortcutModifierArmed(key.code) || ',b'')
 
 class Contracts(unittest.TestCase):
  def test_keycaps_engine_gestures_tables_and_clipboard_unchanged(self):
@@ -22,7 +47,9 @@ class Contracts(unittest.TestCase):
    for p in paths:
     baseline,current=z.read(p),(R/p).read_bytes()
     if p=='custom-data/niuma_glass.trime.yaml':
-     baseline,current=without_numeric_layout(baseline),without_numeric_layout(current)
+     baseline,current=without_owned_utility_layouts(baseline),without_owned_utility_layouts(current)
+    elif p.endswith('/ime/keyboard/KeyView.kt'):
+     baseline,current=without_shortcut_key_view(baseline),without_shortcut_key_view(current)
     self.assertEqual(baseline,current,p)
  def test_controller_is_local_and_requires_explicit_final_confirmation(self):
   s=(R/'custom-src/NiumaVoiceController.kt').read_text('utf-8')
